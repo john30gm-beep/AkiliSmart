@@ -1,0 +1,6 @@
+{
+  "name": "AkiliSmart",
+  "description": "AI learning platform for learners, parents, tutors, schools, and governments — featuring guided homework help, deterministic marking, practice banks, insights, exam generation, and a tutor marketplace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

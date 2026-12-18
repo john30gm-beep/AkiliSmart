@@ -1,0 +1,683 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'john30gm@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStringMax(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStringMax(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'referralCode', 'referredByTutorId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyStringMax(data.email, 200)
+        && isNonEmptyStringMax(data.displayName, 120)
+        && (!('photoURL' in data) || isStringMax(data.photoURL, 500))
+        && (!('referralCode' in data) || isStringMax(data.referralCode, 32))
+        && (!('referredByTutorId' in data) || isStringMax(data.referredByTutorId, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearnerProfile(data) {
+      return data.keys().hasAll(['parentUid', 'name', 'grade', 'inviteEmail', 'planType', 'planAmount', 'subscriptionStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['parentUid', 'name', 'grade', 'inviteEmail', 'linkedUserUid', 'planType', 'planAmount', 'subscriptionStatus', 'avatarHue', 'createdAt', 'updatedAt'])
+        && isValidId(data.parentUid)
+        && isNonEmptyStringMax(data.name, 100)
+        && isNonEmptyStringMax(data.grade, 40)
+        && isNonEmptyStringMax(data.inviteEmail, 200)
+        && (!('linkedUserUid' in data) || isStringMax(data.linkedUserUid, 128))
+        && data.planType in ['monthly', 'annual']
+        && data.planAmount is number && data.planAmount >= 0 && data.planAmount <= 1000
+        && data.subscriptionStatus in ['active', 'invited', 'paused']
+        && (!('avatarHue' in data) || isStringMax(data.avatarHue, 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll(['ownerUid', 'learnerId', 'name', 'grade', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'learnerId', 'name', 'grade', 'readingNotes', 'learnedTopics', 'strengths', 'areasToImprove', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.learnerId)
+        && isNonEmptyStringMax(data.name, 80)
+        && isNonEmptyStringMax(data.grade, 40)
+        && (!('readingNotes' in data) || isStringMax(data.readingNotes, 4000))
+        && (!('learnedTopics' in data) || (isBoundedList(data.learnedTopics, 20) && (data.learnedTopics.size() == 0 || isNonEmptyStringMax(data.learnedTopics[0], 100))))
+        && (!('strengths' in data) || (isBoundedList(data.strengths, 12) && (data.strengths.size() == 0 || isNonEmptyStringMax(data.strengths[0], 120))))
+        && (!('areasToImprove' in data) || (isBoundedList(data.areasToImprove, 12) && (data.areasToImprove.size() == 0 || isNonEmptyStringMax(data.areasToImprove[0], 120))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPastWork(data) {
+      return data.keys().hasAll(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'title', 'workType', 'score', 'maxScore', 'strengths', 'weaknesses', 'suggestedTopics', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'title', 'workType', 'score', 'maxScore', 'strengths', 'weaknesses', 'suggestedTopics', 'originalKb', 'compressedKb', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.learnerId)
+        && isValidId(data.subjectId)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.title, 140)
+        && data.workType in ['homework', 'exam', 'assignment']
+        && data.score is number && data.score >= 0
+        && data.maxScore is number && data.maxScore > 0
+        && isBoundedList(data.strengths, 10)
+        && isBoundedList(data.weaknesses, 10)
+        && isBoundedList(data.suggestedTopics, 10)
+        && (!('originalKb' in data) || data.originalKb is number)
+        && (!('compressedKb' in data) || data.compressedKb is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHomeworkSession(data) {
+      return data.keys().hasAll(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'worksheetHash', 'title', 'status', 'questions', 'maxScore', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'worksheetHash', 'title', 'methodSummary', 'readingMaterial', 'readingExamples', 'status', 'questions', 'initialScore', 'finalScore', 'maxScore', 'aiCallsSaved', 'codeMarkedCount', 'aiMarkedCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.learnerId)
+        && isValidId(data.subjectId)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.worksheetHash, 128)
+        && isNonEmptyStringMax(data.title, 140)
+        && (!('methodSummary' in data) || isStringMax(data.methodSummary, 1000))
+        && (!('readingMaterial' in data) || isStringMax(data.readingMaterial, 12000))
+        && (!('readingExamples' in data) || isBoundedList(data.readingExamples, 4))
+        && data.status in ['in_progress', 'marked', 'completed']
+        && isBoundedList(data.questions, 50)
+        && (!('initialScore' in data) || data.initialScore is number)
+        && (!('finalScore' in data) || data.finalScore is number)
+        && data.maxScore is number && data.maxScore > 0
+        && (!('aiCallsSaved' in data) || data.aiCallsSaved is number)
+        && (!('codeMarkedCount' in data) || data.codeMarkedCount is number)
+        && (!('aiMarkedCount' in data) || data.aiMarkedCount is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCachedWorksheet(data) {
+      return data.keys().hasAll(['hash', 'subjectName', 'title', 'methodSummary', 'questions', 'createdByUid', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['hash', 'subjectName', 'grade', 'title', 'detectedSubject', 'subjectMismatchReason', 'readingMaterial', 'readingExamples', 'methodSummary', 'questions', 'createdByUid', 'isPublic', 'createdAt'])
+        && isValidId(data.hash)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && (!('grade' in data) || isStringMax(data.grade, 40))
+        && isNonEmptyStringMax(data.title, 140)
+        && (!('detectedSubject' in data) || isStringMax(data.detectedSubject, 80))
+        && (!('subjectMismatchReason' in data) || isStringMax(data.subjectMismatchReason, 400))
+        && (!('readingMaterial' in data) || isStringMax(data.readingMaterial, 12000))
+        && (!('readingExamples' in data) || isBoundedList(data.readingExamples, 4))
+        && isStringMax(data.methodSummary, 1000)
+        && isBoundedList(data.questions, 50)
+        && isValidId(data.createdByUid)
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCachedGuide(data) {
+      return data.keys().hasAll(['guideKey', 'subjectName', 'questionPrompt', 'steps', 'workedExamples', 'createdByUid', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['guideKey', 'subjectName', 'questionPrompt', 'wrongAnswerNormalized', 'methodUsed', 'steps', 'workedExamples', 'createdByUid', 'isPublic', 'createdAt'])
+        && isValidId(data.guideKey)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.questionPrompt, 1000)
+        && (!('wrongAnswerNormalized' in data) || isStringMax(data.wrongAnswerNormalized, 300))
+        && (!('methodUsed' in data) || isStringMax(data.methodUsed, 500))
+        && isBoundedList(data.steps, 10)
+        && isBoundedList(data.workedExamples, 4)
+        && isValidId(data.createdByUid)
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPracticeQuestion(data) {
+      return data.keys().hasAll(['subjectName', 'grade', 'topic', 'questionType', 'prompt', 'correctAnswer', 'explanation', 'createdByUid', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['subjectName', 'grade', 'topic', 'questionType', 'prompt', 'options', 'correctAnswer', 'explanation', 'createdByUid', 'isPublic', 'createdAt'])
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.grade, 40)
+        && isNonEmptyStringMax(data.topic, 80)
+        && data.questionType in ['mcq', 'number', 'short_exact', 'written']
+        && isNonEmptyStringMax(data.prompt, 1000)
+        && (!('options' in data) || isBoundedList(data.options, 6))
+        && isNonEmptyStringMax(data.correctAnswer, 500)
+        && isNonEmptyStringMax(data.explanation, 1000)
+        && isValidId(data.createdByUid)
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'grade', 'title', 'status', 'questions', 'maxScore', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'learnerId', 'subjectId', 'subjectName', 'grade', 'title', 'status', 'questions', 'initialScore', 'score', 'maxScore', 'strengths', 'areasToImprove', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.learnerId)
+        && isValidId(data.subjectId)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.grade, 40)
+        && isNonEmptyStringMax(data.title, 140)
+        && data.status in ['in_progress', 'marked', 'completed']
+        && isBoundedList(data.questions, 30)
+        && (!('initialScore' in data) || data.initialScore is number)
+        && (!('score' in data) || data.score is number)
+        && data.maxScore is number && data.maxScore > 0
+        && (!('strengths' in data) || isBoundedList(data.strengths, 10))
+        && (!('areasToImprove' in data) || isBoundedList(data.areasToImprove, 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTutorProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'headline', 'subjects', 'hourlyRate', 'meetingPlatform', 'rating', 'reviewCount', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'headline', 'bio', 'subjects', 'hourlyRate', 'avatarUrl', 'meetingPlatform', 'rating', 'reviewCount', 'referralCode', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isNonEmptyStringMax(data.displayName, 100)
+        && isNonEmptyStringMax(data.headline, 160)
+        && (!('bio' in data) || isStringMax(data.bio, 1000))
+        && isBoundedList(data.subjects, 10)
+        && data.hourlyRate is number && data.hourlyRate >= 5 && data.hourlyRate <= 500
+        && (!('avatarUrl' in data) || isStringMax(data.avatarUrl, 500))
+        && data.meetingPlatform in ['Zoom', 'Google Meet']
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.reviewCount is number && data.reviewCount >= 0
+        && (!('referralCode' in data) || isStringMax(data.referralCode, 32))
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTutorBooking(data) {
+      return data.keys().hasAll(['parentUid', 'learnerId', 'learnerName', 'tutorId', 'tutorOwnerUid', 'tutorName', 'subjectName', 'hourlyRate', 'hoursBooked', 'totalAmount', 'commissionAmount', 'meetingPlatform', 'meetingUrl', 'status', 'assignments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['parentUid', 'learnerId', 'learnerName', 'tutorId', 'tutorOwnerUid', 'tutorName', 'subjectName', 'hourlyRate', 'hoursBooked', 'totalAmount', 'commissionAmount', 'meetingPlatform', 'meetingUrl', 'status', 'assignments', 'createdAt', 'updatedAt'])
+        && isValidId(data.parentUid)
+        && isValidId(data.learnerId)
+        && isNonEmptyStringMax(data.learnerName, 100)
+        && isValidId(data.tutorId)
+        && isValidId(data.tutorOwnerUid)
+        && isNonEmptyStringMax(data.tutorName, 100)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && data.hourlyRate is number && data.hourlyRate >= 0
+        && data.hoursBooked is number && data.hoursBooked > 0 && data.hoursBooked <= 100
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.commissionAmount is number && data.commissionAmount >= 0
+        && data.meetingPlatform in ['Zoom', 'Google Meet']
+        && isNonEmptyStringMax(data.meetingUrl, 400)
+        && data.status in ['active', 'completed']
+        && isBoundedList(data.assignments, 20)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTutorReview(data) {
+      return data.keys().hasAll(['tutorId', 'authorUid', 'authorName', 'rating', 'comment', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['tutorId', 'authorUid', 'authorName', 'rating', 'comment', 'isPublic', 'createdAt'])
+        && isValidId(data.tutorId)
+        && isValidId(data.authorUid)
+        && isNonEmptyStringMax(data.authorName, 100)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && isNonEmptyStringMax(data.comment, 600)
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll(['adminUid', 'schoolName', 'region', 'sponsoredByGov', 'annualRate', 'maxLearners', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['adminUid', 'schoolName', 'region', 'sponsoredByGov', 'govProgramName', 'annualRate', 'maxLearners', 'createdAt', 'updatedAt'])
+        && isValidId(data.adminUid)
+        && isNonEmptyStringMax(data.schoolName, 140)
+        && isNonEmptyStringMax(data.region, 100)
+        && data.sponsoredByGov is bool
+        && (!('govProgramName' in data) || isStringMax(data.govProgramName, 120))
+        && data.annualRate is number && data.annualRate >= 0
+        && data.maxLearners is number && data.maxLearners > 0 && data.maxLearners <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolClass(data) {
+      return data.keys().hasAll(['schoolId', 'adminUid', 'className', 'grade', 'subjectName', 'teacherName', 'createdAt'])
+        && data.keys().hasOnly(['schoolId', 'adminUid', 'className', 'grade', 'subjectName', 'teacherName', 'createdAt'])
+        && isValidId(data.schoolId)
+        && isValidId(data.adminUid)
+        && isNonEmptyStringMax(data.className, 100)
+        && isNonEmptyStringMax(data.grade, 40)
+        && isNonEmptyStringMax(data.subjectName, 80)
+        && isNonEmptyStringMax(data.teacherName, 100)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSchoolStudent(data) {
+      return data.keys().hasAll(['schoolId', 'adminUid', 'classId', 'studentName', 'grade', 'averageScore', 'strengths', 'areasToImprove', 'suggestedPractice', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['schoolId', 'adminUid', 'classId', 'studentName', 'grade', 'averageScore', 'strengths', 'areasToImprove', 'suggestedPractice', 'createdAt', 'updatedAt'])
+        && isValidId(data.schoolId)
+        && isValidId(data.adminUid)
+        && isValidId(data.classId)
+        && isNonEmptyStringMax(data.studentName, 100)
+        && isNonEmptyStringMax(data.grade, 40)
+        && data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 100
+        && isBoundedList(data.strengths, 10)
+        && isBoundedList(data.areasToImprove, 10)
+        && isBoundedList(data.suggestedPractice, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommissionRecord(data) {
+      return data.keys().hasAll(['tutorOwnerUid', 'tutorName', 'sourceType', 'description', 'grossAmount', 'commissionAmount', 'status', 'createdAt'])
+        && data.keys().hasOnly(['tutorOwnerUid', 'tutorName', 'sourceType', 'description', 'grossAmount', 'commissionAmount', 'status', 'createdAt'])
+        && isValidId(data.tutorOwnerUid)
+        && isNonEmptyStringMax(data.tutorName, 100)
+        && data.sourceType in ['lesson', 'family_referral']
+        && isNonEmptyStringMax(data.description, 200)
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.commissionAmount is number && data.commissionAmount >= 0
+        && data.status in ['pending', 'paid']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSalesInquiry(data) {
+      return data.keys().hasAll(['ownerUid', 'orgName', 'orgType', 'contactName', 'contactEmail', 'schoolCount', 'learnerCount', 'estimatedAnnualTotal', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'orgName', 'orgType', 'contactName', 'contactEmail', 'schoolCount', 'learnerCount', 'estimatedAnnualTotal', 'notes', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && isNonEmptyStringMax(data.orgName, 140)
+        && data.orgType in ['school', 'government']
+        && isNonEmptyStringMax(data.contactName, 100)
+        && isNonEmptyStringMax(data.contactEmail, 200)
+        && data.schoolCount is number && data.schoolCount >= 1
+        && data.learnerCount is number && data.learnerCount >= 1
+        && data.estimatedAnnualTotal is number && data.estimatedAnnualTotal >= 0
+        && (!('notes' in data) || isStringMax(data.notes, 1000))
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'referralCode', 'referredByTutorId', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /learners/{learnerId} {
+      allow get: if isValidId(learnerId) && isSignedIn() && (
+        existing().parentUid == request.auth.uid ||
+        existing().linkedUserUid == request.auth.uid ||
+        (request.auth.token.email_verified == true && existing().inviteEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.parentUid == request.auth.uid ||
+        resource.data.linkedUserUid == request.auth.uid ||
+        (request.auth.token.email_verified == true && resource.data.inviteEmail == request.auth.token.email)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(learnerId)
+        && isValidLearnerProfile(incoming())
+        && incoming().parentUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(learnerId)
+        && isValidLearnerProfile(incoming())
+        && incoming().parentUid == existing().parentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().parentUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'grade', 'inviteEmail', 'planType', 'planAmount', 'subscriptionStatus', 'avatarHue', 'updatedAt'])) ||
+          (existing().inviteEmail == request.auth.token.email && incoming().linkedUserUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUserUid', 'subscriptionStatus', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(learnerId) && (existing().parentUid == request.auth.uid || isAdmin());
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(subjectId)
+        && isValidSubject(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/learners/$(incoming().learnerId));
+      allow update: if isVerifiedUser()
+        && isValidId(subjectId)
+        && isValidSubject(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().learnerId == existing().learnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'grade', 'readingNotes', 'learnedTopics', 'strengths', 'areasToImprove', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(subjectId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /pastWorks/{workId} {
+      allow get: if isValidId(workId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(workId)
+        && isValidPastWork(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/subjects/$(incoming().subjectId));
+      allow update: if isAdmin() && isValidId(workId) && isValidPastWork(incoming());
+      allow delete: if isVerifiedUser() && isValidId(workId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /homeworkSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidHomeworkSession(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/subjects/$(incoming().subjectId));
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidHomeworkSession(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().learnerId == existing().learnerId
+        && incoming().subjectId == existing().subjectId
+        && incoming().worksheetHash == existing().worksheetHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['questions', 'maxScore', 'readingMaterial', 'status', 'initialScore', 'finalScore', 'aiCallsSaved', 'codeMarkedCount', 'aiMarkedCount', 'updatedAt'])) ||
+          (existing().status == 'completed' && incoming().status == 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['questions', 'finalScore', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(sessionId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /cachedWorksheets/{worksheetHash} {
+      allow get: if isValidId(worksheetHash) && isSignedIn() && (existing().isPublic == true || existing().createdByUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(worksheetHash)
+        && isValidCachedWorksheet(incoming())
+        && incoming().hash == worksheetHash
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    match /cachedGuides/{guideId} {
+      allow get: if isValidId(guideId) && isSignedIn() && (existing().isPublic == true || existing().createdByUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(guideId)
+        && isValidCachedGuide(incoming())
+        && incoming().guideKey == guideId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    match /practiceBank/{questionId} {
+      allow get: if isValidId(questionId) && isSignedIn() && (existing().isPublic == true || existing().createdByUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(questionId)
+        && isValidPracticeQuestion(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/subjects/$(incoming().subjectId));
+      allow update: if isVerifiedUser()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().learnerId == existing().learnerId
+        && incoming().subjectId == existing().subjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['questions', 'status', 'initialScore', 'score', 'strengths', 'areasToImprove', 'updatedAt'])) ||
+          (existing().status == 'completed' && incoming().status == 'completed' && incoming().maxScore == existing().maxScore && (!('initialScore' in existing()) || incoming().initialScore == existing().initialScore) && incoming().diff(existing()).affectedKeys().hasOnly(['questions', 'score', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(examId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /tutors/{tutorId} {
+      allow get: if isValidId(tutorId) && isSignedIn() && (existing().isPublic == true || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.isPublic == true || resource.data.userId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(tutorId)
+        && isValidTutorProfile(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(tutorId)
+        && isValidTutorProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'headline', 'bio', 'subjects', 'hourlyRate', 'avatarUrl', 'meetingPlatform', 'isPublic', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'reviewCount', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(tutorId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /tutorBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().parentUid == request.auth.uid || existing().tutorOwnerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.parentUid == request.auth.uid || resource.data.tutorOwnerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidTutorBooking(incoming())
+        && incoming().parentUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/tutors/$(incoming().tutorId));
+      allow update: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidTutorBooking(incoming())
+        && (existing().parentUid == request.auth.uid || existing().tutorOwnerUid == request.auth.uid || isAdmin())
+        && existing().status != 'completed'
+        && incoming().parentUid == existing().parentUid
+        && incoming().tutorId == existing().tutorId
+        && incoming().tutorOwnerUid == existing().tutorOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['assignments', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(bookingId) && (existing().parentUid == request.auth.uid || isAdmin());
+    }
+
+    match /tutorReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && isSignedIn() && (existing().isPublic == true || existing().authorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidTutorReview(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/tutors/$(incoming().tutorId));
+      allow update, delete: if isVerifiedUser() && isValidId(reviewId) && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && isSignedIn() && (existing().adminUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.adminUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && (existing().adminUid == request.auth.uid || isAdmin())
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'region', 'sponsoredByGov', 'govProgramName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(schoolId) && (existing().adminUid == request.auth.uid || isAdmin());
+
+      match /classes/{classId} {
+        allow get: if isValidId(schoolId) && isValidId(classId) && isSignedIn() && (
+          get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin()
+        );
+        allow list: if isSignedIn() && resource.data.adminUid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(classId)
+          && isValidSchoolClass(incoming())
+          && incoming().schoolId == schoolId
+          && incoming().adminUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid;
+        allow update: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(classId)
+          && isValidSchoolClass(incoming())
+          && (get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin())
+          && incoming().schoolId == existing().schoolId
+          && incoming().adminUid == existing().adminUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['className', 'grade', 'subjectName', 'teacherName']);
+        allow delete: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(classId)
+          && (get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin());
+      }
+
+      match /students/{studentId} {
+        allow get: if isValidId(schoolId) && isValidId(studentId) && isSignedIn() && (
+          get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin()
+        );
+        allow list: if isSignedIn() && resource.data.adminUid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(studentId)
+          && isValidSchoolStudent(incoming())
+          && incoming().schoolId == schoolId
+          && incoming().adminUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid;
+        allow update: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(studentId)
+          && isValidSchoolStudent(incoming())
+          && (get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin())
+          && incoming().schoolId == existing().schoolId
+          && incoming().adminUid == existing().adminUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'studentName', 'grade', 'averageScore', 'strengths', 'areasToImprove', 'suggestedPractice', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(schoolId)
+          && isValidId(studentId)
+          && (get(/databases/$(database)/documents/schools/$(schoolId)).data.adminUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && isSignedIn() && (existing().tutorOwnerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.tutorOwnerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(commissionId)
+        && isValidCommissionRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(commissionId) && isValidCommissionRecord(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /salesInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidSalesInquiry(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

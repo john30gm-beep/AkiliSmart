@@ -1,0 +1,404 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user identity and referral metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "referralCode": { "type": "string", "maxLength": 32 },
+        "referredByTutorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "LearnerProfile": {
+      "title": "LearnerProfile",
+      "description": "Child/learner profile created by a parent with invite email and subscription plan.",
+      "type": "object",
+      "properties": {
+        "parentUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "inviteEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "linkedUserUid": { "type": "string", "maxLength": 128 },
+        "planType": { "type": "string", "enum": ["monthly", "annual"] },
+        "planAmount": { "type": "number" },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "invited", "paused"] },
+        "avatarHue": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentUid", "name", "grade", "inviteEmail", "planType", "planAmount", "subscriptionStatus", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "A school subject in a learner's personal space with persistent learning memory and reading material.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "readingNotes": { "type": "string", "maxLength": 4000 },
+        "learnedTopics": { "type": "array" },
+        "strengths": { "type": "array" },
+        "areasToImprove": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "learnerId", "name", "grade", "createdAt", "updatedAt"]
+    },
+    "PastWork": {
+      "title": "PastWork",
+      "description": "Uploaded past marked homework, exam, or assignment used for insights.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 140 },
+        "workType": { "type": "string", "enum": ["homework", "exam", "assignment"] },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "strengths": { "type": "array" },
+        "weaknesses": { "type": "array" },
+        "suggestedTopics": { "type": "array" },
+        "originalKb": { "type": "number" },
+        "compressedKb": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "learnerId", "subjectId", "subjectName", "title", "workType", "score", "maxScore", "strengths", "weaknesses", "suggestedTopics", "createdAt"]
+    },
+    "HomeworkSession": {
+      "title": "HomeworkSession",
+      "description": "Guided homework session with deterministic marking, hidden answers, walkthroughs, and corrections.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "worksheetHash": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "methodSummary": { "type": "string", "maxLength": 1000 },
+        "readingMaterial": { "type": "string", "maxLength": 12000 },
+        "readingExamples": { "type": "array" },
+        "status": { "type": "string", "enum": ["in_progress", "marked", "completed"] },
+        "questions": { "type": "array" },
+        "initialScore": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "aiCallsSaved": { "type": "number" },
+        "codeMarkedCount": { "type": "number" },
+        "aiMarkedCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "learnerId", "subjectId", "subjectName", "worksheetHash", "title", "status", "questions", "maxScore", "createdAt", "updatedAt"]
+    },
+    "CachedWorksheet": {
+      "title": "CachedWorksheet",
+      "description": "Deduplicated parsed worksheet cache keyed by content hash to avoid re-reading with AI.",
+      "type": "object",
+      "properties": {
+        "hash": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 140 },
+        "detectedSubject": { "type": "string", "maxLength": 80 },
+        "subjectMismatchReason": { "type": "string", "maxLength": 400 },
+        "readingMaterial": { "type": "string", "maxLength": 12000 },
+        "readingExamples": { "type": "array" },
+        "methodSummary": { "type": "string", "maxLength": 1000 },
+        "questions": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hash", "subjectName", "title", "methodSummary", "questions", "createdByUid", "isPublic", "createdAt"]
+    },
+    "CachedGuide": {
+      "title": "CachedGuide",
+      "description": "Cached step-by-step walkthrough and two similar worked examples for a specific mistake.",
+      "type": "object",
+      "properties": {
+        "guideKey": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "questionPrompt": { "type": "string", "maxLength": 1000 },
+        "wrongAnswerNormalized": { "type": "string", "maxLength": 300 },
+        "methodUsed": { "type": "string", "maxLength": 500 },
+        "steps": { "type": "array" },
+        "workedExamples": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guideKey", "subjectName", "questionPrompt", "steps", "workedExamples", "createdByUid", "isPublic", "createdAt"]
+    },
+    "PracticeQuestion": {
+      "title": "PracticeQuestion",
+      "description": "Reusable practice question indexed by subject, grade, and topic.",
+      "type": "object",
+      "properties": {
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "topic": { "type": "string", "maxLength": 80 },
+        "questionType": { "type": "string", "enum": ["mcq", "number", "short_exact", "written"] },
+        "prompt": { "type": "string", "maxLength": 1000 },
+        "options": { "type": "array" },
+        "correctAnswer": { "type": "string", "maxLength": 500 },
+        "explanation": { "type": "string", "maxLength": 1000 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectName", "grade", "topic", "questionType", "prompt", "correctAnswer", "explanation", "createdByUid", "isPublic", "createdAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Generated exam with automated marking, guided corrections, and subject insights.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["in_progress", "marked", "completed"] },
+        "questions": { "type": "array" },
+        "initialScore": { "type": "number" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "strengths": { "type": "array" },
+        "areasToImprove": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "learnerId", "subjectId", "subjectName", "grade", "title", "status", "questions", "maxScore", "createdAt", "updatedAt"]
+    },
+    "TutorProfile": {
+      "title": "TutorProfile",
+      "description": "Public tutor marketplace listing without private PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "headline": { "type": "string", "maxLength": 160 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "subjects": { "type": "array" },
+        "hourlyRate": { "type": "number" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "meetingPlatform": { "type": "string", "enum": ["Zoom", "Google Meet"] },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "referralCode": { "type": "string", "maxLength": 32 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "headline", "subjects", "hourlyRate", "meetingPlatform", "rating", "reviewCount", "isPublic", "createdAt", "updatedAt"]
+    },
+    "TutorBooking": {
+      "title": "TutorBooking",
+      "description": "Tutor hiring, Zoom/Google Meet lesson details, and in-platform assignments.",
+      "type": "object",
+      "properties": {
+        "parentUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerName": { "type": "string", "maxLength": 100 },
+        "tutorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tutorOwnerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tutorName": { "type": "string", "maxLength": 100 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "hourlyRate": { "type": "number" },
+        "hoursBooked": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "meetingPlatform": { "type": "string", "enum": ["Zoom", "Google Meet"] },
+        "meetingUrl": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "assignments": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentUid", "learnerId", "learnerName", "tutorId", "tutorOwnerUid", "tutorName", "subjectName", "hourlyRate", "hoursBooked", "totalAmount", "commissionAmount", "meetingPlatform", "meetingUrl", "status", "assignments", "createdAt", "updatedAt"]
+    },
+    "TutorReview": {
+      "title": "TutorReview",
+      "description": "Learner review of a tutor.",
+      "type": "object",
+      "properties": {
+        "tutorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 600 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tutorId", "authorUid", "authorName", "rating", "comment", "isPublic", "createdAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "School institution account managed by school admins.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "maxLength": 140 },
+        "region": { "type": "string", "maxLength": 100 },
+        "sponsoredByGov": { "type": "boolean" },
+        "govProgramName": { "type": "string", "maxLength": 120 },
+        "annualRate": { "type": "number" },
+        "maxLearners": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "schoolName", "region", "sponsoredByGov", "annualRate", "maxLearners", "createdAt", "updatedAt"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Class roster inside a school.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "teacherName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "adminUid", "className", "grade", "subjectName", "teacherName", "createdAt"]
+    },
+    "SchoolStudent": {
+      "title": "SchoolStudent",
+      "description": "Student enrolled in a school class with teacher-visible subject insights.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "averageScore": { "type": "number" },
+        "strengths": { "type": "array" },
+        "areasToImprove": { "type": "array" },
+        "suggestedPractice": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "adminUid", "classId", "studentName", "grade", "averageScore", "strengths", "areasToImprove", "suggestedPractice", "createdAt", "updatedAt"]
+    },
+    "CommissionRecord": {
+      "title": "CommissionRecord",
+      "description": "Tutor commission and family referral tracking record.",
+      "type": "object",
+      "properties": {
+        "tutorOwnerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tutorName": { "type": "string", "maxLength": 100 },
+        "sourceType": { "type": "string", "enum": ["lesson", "family_referral"] },
+        "description": { "type": "string", "maxLength": 200 },
+        "grossAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tutorOwnerUid", "tutorName", "sourceType", "description", "grossAmount", "commissionAmount", "status", "createdAt"]
+    },
+    "SalesInquiry": {
+      "title": "SalesInquiry",
+      "description": "Schools and governments contact sales inquiry.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "maxLength": 140 },
+        "orgType": { "type": "string", "enum": ["school", "government"] },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "schoolCount": { "type": "number" },
+        "learnerCount": { "type": "number" },
+        "estimatedAnnualTotal": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "orgName", "orgType", "contactName", "contactEmail", "schoolCount", "learnerCount", "estimatedAnnualTotal", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile documents."
+    },
+    "/learners/{learnerId}": {
+      "schema": { "$ref": "#/entities/LearnerProfile" },
+      "description": "Family child/learner profiles."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Learner subjects."
+    },
+    "/pastWorks/{workId}": {
+      "schema": { "$ref": "#/entities/PastWork" },
+      "description": "Uploaded past marked homework, exams, and assignments."
+    },
+    "/homeworkSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/HomeworkSession" },
+      "description": "Guided homework sessions."
+    },
+    "/cachedWorksheets/{worksheetHash}": {
+      "schema": { "$ref": "#/entities/CachedWorksheet" },
+      "description": "Deduplicated worksheet parse cache."
+    },
+    "/cachedGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/CachedGuide" },
+      "description": "Deduplicated mistake walkthrough cache."
+    },
+    "/practiceBank/{questionId}": {
+      "schema": { "$ref": "#/entities/PracticeQuestion" },
+      "description": "Shared practice question bank."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Generated exams and insights."
+    },
+    "/tutors/{tutorId}": {
+      "schema": { "$ref": "#/entities/TutorProfile" },
+      "description": "Public tutor marketplace profiles."
+    },
+    "/tutorBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/TutorBooking" },
+      "description": "Tutor bookings, lesson links, and assignments."
+    },
+    "/tutorReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/TutorReview" },
+      "description": "Public learner reviews of tutors."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "School admin accounts."
+    },
+    "/schools/{schoolId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/SchoolClass" },
+      "description": "School classes."
+    },
+    "/schools/{schoolId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/SchoolStudent" },
+      "description": "School students and insights."
+    },
+    "/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/CommissionRecord" },
+      "description": "Tutor commission and referral ledger."
+    },
+    "/salesInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/SalesInquiry" },
+      "description": "Schools and governments sales inquiries."
+    }
+  }
+}
